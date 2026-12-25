@@ -1,0 +1,18 @@
+{
+  "id": "prompt-suggestions",
+  "name": "Prompt suggestions",
+  "description": "Predicts your next prompt after each agent turn through an OpenAI-compatible gateway; Tab accepts it.",
+  "translations": {
+    "zh-CN": {
+      "name": "提示词建议",
+      "description": "每轮结束后通过 OpenAI 兼容网关预测你的下一条消息，按 Tab 即可采用。"
+    }
+  },
+  "media": [
+    "assets/desktop-placeholder.png",
+    "assets/phone-card.png"
+  ],
+  "requirements": {
+    "paseo": ">=0.22.0"
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "settingsScreen": "Settings",
+  "card": {
+    "send": "Send",
+    "sending": "Sending…",
+    "copy": "Copy",
+    "sendLabel": "Send suggested message: {{text}}",
+    "copyLabel": "Copy suggested message",
+    "copiedLabel": "Suggested message copied",
+    "copiedAnnouncement": "Suggestion copied",
+    "sendFailed": "Could not send the suggestion: {{error}}",
+    "copyFailed": "Could not copy the suggestion: {{error}}"
+  },
+  "settings": {
+    "section": "Prompt suggestions",
+    "loading": "Loading settings…",
+    "tryAgain": "Try again",
+    "reload": "Reload",
+    "restoreDefaults": "Restore default settings",
+    "reset": "Reset",
+    "suggestFor": "Suggest for",
+    "suggestForHint": "Each prediction sends the recent conversation to the gateway below. Choose Claude agents only to keep other agents' conversations out of it.",
+    "allAgents": "All agents",
+    "claudeOnly": "Claude agents only",
+    "model": "Model",
+    "modelHint": "Listed by the gateway. It gets 5 seconds before the fallback model takes over.",
+    "gateway": "Gateway",
+    "gatewayHint": "OpenAI-compatible base URL on the daemon host; /chat/completions and /models are appended.",
+    "gatewayApply": "Save the gateway and reload its model list",
+    "gatewayApplyAction": "Apply",
+    "fallbackModel": "Fallback model",
+    "fallbackModelHint": "Used when the first model fails or is slow. The whole prediction stays within 20 seconds.",
+    "noFallback": "No fallback"
+  }
+}
