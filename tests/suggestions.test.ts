@@ -70,6 +70,7 @@ async function flushPromises(): Promise<void> {
 const defaults: SuggestionSettings = {
   providers: [],
   gatewayUrl: "http://gateway.test/v1",
+  apiKey: "",
   model: "haiku",
   fallbackModel: "",
 };

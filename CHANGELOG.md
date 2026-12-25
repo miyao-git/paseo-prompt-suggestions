@@ -5,7 +5,8 @@
 Forked from 961853266hyt/paseo-plugins@f77cb9b (plugins/prompt-suggestions 0.3.0, MIT).
 
 - Predictions go to an OpenAI-compatible gateway (`/chat/completions`) instead of `claude -p`.
-  Settings: gateway URL, model and fallback model, the two picked from the gateway's `/models`.
+  Settings: gateway URL, an optional API key (sent as a Bearer token), model and fallback model,
+  the two picked from the gateway's `/models`.
   Defaults: `kiro/claude-haiku-5.5`, then `group/deepseek-flash`. The first model gets 5 seconds,
   then the fallback takes the rest of the 20-second budget.
 - Context: 24,000 characters of recent conversation instead of 6,000, the last reply kept up to

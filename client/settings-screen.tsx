@@ -41,7 +41,7 @@ interface ModelList {
 }
 
 /** Models the gateway lists, read through the daemon, which can reach a gateway on its host. */
-function useGatewayModels(gatewayUrl: string): ModelList {
+function useGatewayModels(gatewayUrl: string, apiKey: string): ModelList {
   const list = useRpc(listGatewayModels);
   const [options, setOptions] = useState<Option[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -61,7 +61,7 @@ function useGatewayModels(gatewayUrl: string): ModelList {
     return () => {
       active = false;
     };
-  }, [list, gatewayUrl, attempt]);
+  }, [list, gatewayUrl, apiKey, attempt]);
   const refresh = useCallback(() => setAttempt((value) => value + 1), []);
   return { options, error, refresh };
 }
@@ -100,9 +100,10 @@ export function SuggestionSettingsScreen({ theme }: PluginSurfaceProps) {
 
 function SettingsForm({ settings, style }: { settings: ReadySettings; style: { color: string } }) {
   const t = useText();
-  const { providers, gatewayUrl, model, fallbackModel } = settings.values;
-  const models = useGatewayModels(gatewayUrl);
+  const { providers, gatewayUrl, apiKey, model, fallbackModel } = settings.values;
+  const models = useGatewayModels(gatewayUrl, apiKey);
   const [urlDraft, setUrlDraft] = useState(gatewayUrl);
+  const [keyDraft, setKeyDraft] = useState(apiKey);
   const agentChoices = useMemo(
     () => agentOptions.map((option) => ({ ...option, label: t(option.label) })),
     [t],
@@ -125,10 +126,11 @@ function SettingsForm({ settings, style }: { settings: ReadySettings; style: { c
     ],
     [models.options, fallbackModel, t],
   );
-  const saveUrl = useCallback(() => {
-    if (urlDraft.trim() === gatewayUrl) models.refresh();
-    else save({ gatewayUrl: urlDraft.trim() });
-  }, [urlDraft, gatewayUrl, models, save]);
+  const saveGateway = useCallback(() => {
+    const changes = { gatewayUrl: urlDraft.trim(), apiKey: keyDraft.trim() };
+    if (changes.gatewayUrl === gatewayUrl && changes.apiKey === apiKey) models.refresh();
+    else save(changes);
+  }, [urlDraft, keyDraft, gatewayUrl, apiKey, models, save]);
   return (
     <SettingsSection title={t("settings.section")}>
       <SettingsCard>
@@ -150,11 +152,19 @@ function SettingsForm({ settings, style }: { settings: ReadySettings; style: { c
           onChangeText={setUrlDraft}
           error={models.error}
         />
+        <SettingsInput
+          label={t("settings.apiKey")}
+          hint={t("settings.apiKeyHint")}
+          initialValue={apiKey}
+          secureTextEntry
+          disabled={settings.saving}
+          onChangeText={setKeyDraft}
+        />
         <SettingsAction
           label={t("settings.gatewayApply")}
           actionLabel={t("settings.gatewayApplyAction")}
           disabled={settings.saving}
-          onPress={saveUrl}
+          onPress={saveGateway}
         />
         <SettingsSelect
           label={t("settings.model")}

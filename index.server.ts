@@ -127,7 +127,7 @@ export default function contribute(server: PluginServerContext) {
   server.handle(listGatewayModels, async () => {
     const gatewayUrl = current?.gatewayUrl ?? DEFAULT_GATEWAY_URL;
     try {
-      return { models: await listModels(gatewayUrl), error: null };
+      return { models: await listModels(gatewayUrl, current?.apiKey ?? ""), error: null };
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
       return { models: [], error: `${gatewayUrl}: ${detail}` };

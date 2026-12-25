@@ -8,6 +8,7 @@ describe("suggestion settings", () => {
     expect(suggestionSettings.schema.parse({})).toEqual({
       providers: [],
       gatewayUrl: "http://127.0.0.1:3425/v1",
+      apiKey: "",
       model: "kiro/claude-haiku-5.5",
       fallbackModel: "group/deepseek-flash",
     });

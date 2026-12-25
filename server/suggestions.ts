@@ -36,6 +36,7 @@ export type RowWriter = (rowId: string, row: SuggestionRow) => Promise<void>;
 export interface GenerationRequest {
   prompt: string;
   gatewayUrl: string;
+  apiKey: string;
   model: string;
   fallbackModel: string;
   /** What is left of the budget after waiting for a slot. */
@@ -249,6 +250,7 @@ export function createSuggestionCoordinator(deps: SuggestionCoordinatorDeps): Su
           result = await deps.generate({
             prompt,
             gatewayUrl: latest.gatewayUrl,
+            apiKey: latest.apiKey,
             model: latest.model,
             fallbackModel: latest.fallbackModel,
             timeoutMs: GENERATION_TIMEOUT_MS - (Date.now() - startedAt),

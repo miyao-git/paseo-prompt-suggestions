@@ -140,6 +140,33 @@ describe("generateSuggestion", () => {
   });
 });
 
+describe("API key", () => {
+  function headersSeen() {
+    const seen: Record<string, string>[] = [];
+    const fetcher: Fetcher = async (_url, init) => {
+      seen.push({ ...(init.headers as Record<string, string>) });
+      return reply(200, completion("ok go"));
+    };
+    return { seen, fetcher };
+  }
+
+  test("is sent as a Bearer token when set", async () => {
+    const { seen, fetcher } = headersSeen();
+    await generateSuggestion({ ...input, apiKey: "sk-test", signal: new AbortController().signal, fetcher });
+    await listModels("http://gateway.test/v1", "sk-test", async (_url, init) => {
+      seen.push({ ...(init.headers as Record<string, string>) });
+      return reply(200, '{"data":[]}');
+    });
+    expect(seen.map((headers) => headers.Authorization)).toEqual(["Bearer sk-test", "Bearer sk-test"]);
+  });
+
+  test("sends no Authorization header when empty", async () => {
+    const { seen, fetcher } = headersSeen();
+    await generateSuggestion({ ...input, apiKey: "", signal: new AbortController().signal, fetcher });
+    expect(seen[0]).not.toHaveProperty("Authorization");
+  });
+});
+
 describe("listModels", () => {
   test("lists ids with display names, sorted", async () => {
     const fetcher: Fetcher = async (url) => {
@@ -151,14 +178,14 @@ describe("listModels", () => {
         }),
       );
     };
-    await expect(listModels("http://gateway.test/v1", fetcher)).resolves.toEqual([
+    await expect(listModels("http://gateway.test/v1", "", fetcher)).resolves.toEqual([
       { id: "group/deepseek-flash", label: "DeepSeek Flash (group/deepseek-flash)" },
       { id: "qoder/efficient", label: "qoder/efficient" },
     ]);
   });
 
   test("rejects with the status when the gateway refuses", async () => {
-    await expect(listModels("http://gateway.test/v1", async () => reply(401, "no key"))).rejects.toThrow(
+    await expect(listModels("http://gateway.test/v1", "", async () => reply(401, "no key"))).rejects.toThrow(
       "HTTP 401 no key",
     );
   });

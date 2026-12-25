@@ -42,6 +42,8 @@ export interface GenerateInput {
   /** Context built by `buildPrompt`. */
   prompt: string;
   gatewayUrl: string;
+  /** Empty for a gateway without auth. */
+  apiKey?: string;
   model: string;
   /** Empty for no fallback. */
   fallbackModel: string;
@@ -111,7 +113,7 @@ async function complete(
   try {
     response = await fetcher(`${trimSlash(input.gatewayUrl)}/chat/completions`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...authHeader(input.apiKey) },
       body: JSON.stringify(buildRequest(model, input.prompt)),
       signal,
     });
@@ -180,13 +182,20 @@ export interface GatewayModel {
 }
 
 /** Models listed at `<gatewayUrl>/models`, sorted by id. */
-export async function listModels(gatewayUrl: string, fetcher: Fetcher = fetch): Promise<GatewayModel[]> {
+export async function listModels(
+  gatewayUrl: string,
+  apiKey = "",
+  fetcher: Fetcher = fetch,
+): Promise<GatewayModel[]> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5_000);
   let response: Response;
   let body: string;
   try {
-    response = await fetcher(`${trimSlash(gatewayUrl)}/models`, { signal: controller.signal });
+    response = await fetcher(`${trimSlash(gatewayUrl)}/models`, {
+      headers: authHeader(apiKey),
+      signal: controller.signal,
+    });
     body = await response.text();
   } finally {
     clearTimeout(timer);
@@ -200,6 +209,10 @@ export async function listModels(gatewayUrl: string, fetcher: Fetcher = fetch): 
       label: typeof model.display_name === "string" ? `${model.display_name} (${model.id})` : model.id,
     }))
     .sort((a, b) => a.id.localeCompare(b.id));
+}
+
+function authHeader(apiKey: string | undefined): Record<string, string> {
+  return apiKey ? { Authorization: `Bearer ${apiKey}` } : {};
 }
 
 function trimSlash(url: string): string {

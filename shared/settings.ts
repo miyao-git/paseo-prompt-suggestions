@@ -17,6 +17,8 @@ export const suggestionSettings = defineSettings({
     providers: z.array(z.string().trim().min(1)).default([]),
     /** OpenAI-compatible base URL; `/chat/completions` and `/models` are appended. */
     gatewayUrl: z.string().trim().url().default(DEFAULT_GATEWAY_URL),
+    /** Sent as `Authorization: Bearer <key>`; empty sends no header. */
+    apiKey: z.string().trim().default(""),
     model: modelId.default(DEFAULT_MODEL),
     /** Tried when the first model fails or is too slow; empty turns the fallback off. */
     fallbackModel: z.union([z.literal(""), modelId]).default(DEFAULT_FALLBACK_MODEL),

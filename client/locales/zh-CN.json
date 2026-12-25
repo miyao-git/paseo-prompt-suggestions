@@ -26,10 +26,12 @@
     "modelHint": "列表来自网关。5 秒内没返回就交给备用模型。",
     "gateway": "网关",
     "gatewayHint": "daemon 主机上的 OpenAI 兼容地址，会在后面拼 /chat/completions 和 /models。",
-    "gatewayApply": "保存网关地址并重新读取模型列表",
+    "gatewayApply": "保存网关地址和 API Key，并重新读取模型列表",
     "gatewayApplyAction": "应用",
     "fallbackModel": "备用模型",
     "fallbackModelHint": "首选模型出错或太慢时使用。整次预测不超过 20 秒。",
-    "noFallback": "不用备用模型"
+    "noFallback": "不用备用模型",
+    "apiKey": "API Key",
+    "apiKeyHint": "可留空。填了会以 Bearer 令牌发给网关；网关不需要鉴权时留空。"
   }
 }
