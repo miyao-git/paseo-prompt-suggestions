@@ -1,8 +1,13 @@
-> **Local fork.** This copy predicts through an OpenAI-compatible gateway instead of the Claude
-> Code CLI; see the top entry of `CHANGELOG.md` for what changed. Sections below that mention
+> **Fork.** This copy predicts through an OpenAI-compatible gateway instead of the Claude Code
+> CLI; see the top entry of `CHANGELOG.md` for what changed. Sections below that mention
 > `claude -p`, Haiku or Anthropic describe the upstream plugin.
-> Install: `paseo plugin install ~/prj/paseo-prompt-suggestions`;
-> after edits: `paseo plugin reload prompt-suggestions`.
+>
+> - Install: `paseo plugin install git:miyao-git/paseo-prompt-suggestions`
+> - Update after pushing changes: `paseo plugin update prompt-suggestions`. The daemon runs its
+>   own checkout under `~/.paseo/plugins/`, so `paseo plugin reload` does not pick up edits in
+>   a local clone.
+> - Try local edits before pushing: `paseo plugin remove prompt-suggestions`, then
+>   `paseo plugin install <path to the clone>`; reinstall from GitHub when done.
 
 <!-- npm shows this file; the Paseo registry shows OVERVIEW.md. The sections after Install repeat
 OVERVIEW.md, so change both together. -->
