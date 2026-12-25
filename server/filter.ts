@@ -1,5 +1,5 @@
-const MAX_CHARS = 100;
-const MAX_WORDS = 12;
+const MAX_CHARS = 200;
+const MAX_WORDS = 30;
 const MIN_WORDS = 2;
 
 /** Single-word replies people really send to a coding agent. */

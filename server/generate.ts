@@ -15,7 +15,8 @@ const SYSTEM_PROMPT = `You predict the next message a developer will send to the
 You receive the recent conversation between the developer (User) and the agent (Assistant), and
 sometimes the workspace, the task the session started with, and earlier messages by the developer.
 Reply with the message the developer is most likely to type next, worded the way they write:
-same language, same tone, same brevity, one short sentence of 2 to 12 words.
+same language, same tone, same brevity: one or two short sentences, at most 30 words, which in
+Chinese is about 50 characters.
 Only predict a step the conversation already points to, such as accepting an option the agent
 offered, running what the agent proposed, or the obvious next action after finished work.
 Reply with nothing when the next step is unclear, when the agent failed or misunderstood, or when

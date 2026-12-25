@@ -12,6 +12,8 @@ Forked from 961853266hyt/paseo-plugins@f77cb9b (plugins/prompt-suggestions 0.3.0
 - Context: 24,000 characters of recent conversation instead of 6,000, the last reply kept up to
   12,000; the workspace and session title; the session's opening message and up to 8 earlier user
   messages when the window has dropped them.
+- Suggestions may run to 30 words and 200 characters, up from 12 and 100, so a Chinese reply
+  of about 50 characters gets through.
 - Each shown suggestion is written to `~/.paseo/prompt-suggestions/history.jsonl` next to the
   message sent after it, with the model and latency, for measuring hit rate.
 

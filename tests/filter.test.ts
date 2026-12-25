@@ -19,6 +19,10 @@ describe("normalizeSuggestion", () => {
     ["Add type hints to add(). Nothing else.", "Add type hints to add(). Nothing else."],
     ["运行测试。然后提交", "运行测试。然后提交"],
     ["Sure, let's add that test file.", "Sure, let's add that test file."],
+    [
+      "fork位置按建议，改法按建议，顺便把上下文的预算扩大一些再跑一遍测试",
+      "fork位置按建议，改法按建议，顺便把上下文的预算扩大一些再跑一遍测试",
+    ],
   ])("keeps %j as %j", (raw, expected) => {
     expect(normalizeSuggestion(raw)).toBe(expected);
   });
@@ -44,8 +48,8 @@ describe("normalizeSuggestion", () => {
     ["bullet", "- run the tests"],
     ["label", "Next: run the tests"],
     ["single unknown word", "tests"],
-    ["too many words", "please go ahead and run every single one of the integration tests again now"],
-    ["too long", "x".repeat(101)],
+    ["too many words", Array.from({ length: 31 }, (_, i) => `w${i}`).join(" ")],
+    ["too long", "run ".repeat(20) + "x".repeat(130)],
   ])("rejects %s", (_, raw) => {
     expect(normalizeSuggestion(raw)).toBeNull();
   });
