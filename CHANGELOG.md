@@ -6,7 +6,12 @@
   those and marks them with the labels `dispatch=worker` and `paseo.parent-agent-id`, which the
   plugin now reads; before, most generations ran for turns no person would answer.
 - No suggestion, and no model call, when the agent's last reply closes without a question, an
-  offer or a list of options: nothing to predict from a plain report.
+  offer or a list of options: nothing to predict from a plain report. A list counts only when an
+  offer or a question introduces or closes it and only a short remark follows it, so the bullet
+  list of a report of what changed no longer passes.
+- Typing into the composer still hides the suggestion, but emptying the box after a stray
+  keypress of two characters or fewer brings it back; a real draft keeps it dismissed. The
+  timeline card now stays while typing, as it always did in the native apps.
 - The filter drops a bare consent ("好的", "好的，继续", "OK") and a prediction that copies a
   sentence of the agent's own reply; short quotes of an offer stay.
 - `history.jsonl` records a suggestion only when a new message followed it, so turns the agent

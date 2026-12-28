@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 import type { SuggestionEntry, SuggestionStore } from "./suggestion-store";
+import { createTypingTracker } from "./typing";
 
 /*
  * Paseo has no plugin API for the composer, so on web and desktop this module reaches the
@@ -69,6 +70,7 @@ export function startComposerBridge(store: SuggestionStore): () => void {
   if (!isComposerBridgeSupported) return () => {};
 
   const owned = new Map<ComposerField, OwnedPlaceholder>();
+  const typing = createTypingTracker();
   let frame: number | null = null;
 
   function schedule(): void {
@@ -77,6 +79,7 @@ export function startComposerBridge(store: SuggestionStore): () => void {
 
   function sync(): void {
     frame = null;
+    typing.prune(store.entries());
     if (store.isCompact()) {
       for (const field of Array.from(owned.keys())) restorePlaceholder(field);
       return;
@@ -86,7 +89,9 @@ export function startComposerBridge(store: SuggestionStore): () => void {
       const agentId = agentIdOf(field);
       const entry = agentId ? store.get(agentId) : undefined;
       if (agentId && entry) {
-        showPlaceholder(field, entry.text);
+        // The composer reached, so the card stays away even while the suggestion is hidden.
+        if (typing.hides(agentId, entry)) restorePlaceholder(field);
+        else showPlaceholder(field, entry.text);
         reached.add(agentId);
       } else {
         restorePlaceholder(field);
@@ -131,6 +136,7 @@ export function startComposerBridge(store: SuggestionStore): () => void {
     field.dispatchEvent(new InputEvent("input", { bubbles: true }));
     field.setSelectionRange(entry.text.length, entry.text.length);
     store.remove(agentId);
+    typing.forget(agentId);
   }
 
   function acceptableSuggestion(
@@ -140,15 +146,19 @@ export function startComposerBridge(store: SuggestionStore): () => void {
     if (!field || field.value.length > 0 || store.isCompact()) return null;
     const agentId = agentIdOf(field);
     const entry = agentId ? store.get(agentId) : undefined;
-    return agentId && entry ? { field, agentId, entry } : null;
+    if (!agentId || !entry || typing.hides(agentId, entry)) return null;
+    return { field, agentId, entry };
   }
 
-  // Typing replaces the suggestion, as in Claude Code.
+  // Typing hides the suggestion, as in Claude Code; emptying the box after a stray keypress
+  // brings it back.
   function onInput(event: InputLikeEvent): void {
     const field = asComposerField(event.target);
-    if (!field || field.value.length === 0) return;
+    if (!field) return;
     const agentId = agentIdOf(field);
-    if (agentId) store.remove(agentId);
+    if (!agentId) return;
+    typing.typed(agentId, store.get(agentId), field.value.length);
+    schedule();
   }
 
   const observer = new MutationObserver(schedule);
