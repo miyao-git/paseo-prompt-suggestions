@@ -2,8 +2,8 @@ import { defineSettings } from "@getpaseo/plugin";
 import { z } from "zod";
 
 export const DEFAULT_GATEWAY_URL = "http://127.0.0.1:3425/v1";
-export const DEFAULT_MODEL = "kiro/claude-haiku-5.5";
-export const DEFAULT_FALLBACK_MODEL = "group/deepseek-flash";
+export const DEFAULT_MODEL = "group/deepseek-flash";
+export const DEFAULT_FALLBACK_MODEL = "kiro/claude-haiku-5.5";
 
 const modelId = z.string().trim().regex(/^\S+$/, "Enter a model id such as qoder/efficient");
 
@@ -13,8 +13,6 @@ export const suggestionSettings = defineSettings({
   scope: "host",
   version: 1,
   schema: z.object({
-    /** Agent providers that get suggestions, such as `claude` or `codex`; empty means every one. */
-    providers: z.array(z.string().trim().min(1)).default([]),
     /** OpenAI-compatible base URL; `/chat/completions` and `/models` are appended. */
     gatewayUrl: z.string().trim().url().default(DEFAULT_GATEWAY_URL),
     /** Sent as `Authorization: Bearer <key>`; empty sends no header. */
@@ -26,7 +24,3 @@ export const suggestionSettings = defineSettings({
 });
 
 export type SuggestionSettings = z.output<typeof suggestionSettings.schema>;
-
-export function suggestsFor(settings: SuggestionSettings, provider: string): boolean {
-  return settings.providers.length === 0 || settings.providers.includes(provider);
-}

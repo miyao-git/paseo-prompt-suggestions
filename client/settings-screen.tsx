@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Text } from "react-native";
 import { listGatewayModels } from "../shared/rpc";
 import { suggestionSettings } from "../shared/settings";
-import { type TextKey, useText } from "./i18n";
+import { useText } from "./i18n";
 
 type ReadySettings = Extract<SettingsState<typeof suggestionSettings.schema>, { status: "ready" }>;
 
@@ -18,19 +18,6 @@ interface Option {
   label: string;
   value: string;
 }
-
-interface TextOption {
-  label: TextKey;
-  value: string;
-}
-
-const EVERY_AGENT = "every";
-
-// Other values are provider IDs; every agent is stored as an empty list.
-const agentOptions: TextOption[] = [
-  { label: "settings.allAgents", value: EVERY_AGENT },
-  { label: "settings.claudeOnly", value: "claude" },
-];
 
 const NO_FALLBACK = "";
 
@@ -100,23 +87,15 @@ export function SuggestionSettingsScreen({ theme }: PluginSurfaceProps) {
 
 function SettingsForm({ settings, style }: { settings: ReadySettings; style: { color: string } }) {
   const t = useText();
-  const { providers, gatewayUrl, apiKey, model, fallbackModel } = settings.values;
+  const { gatewayUrl, apiKey, model, fallbackModel } = settings.values;
   const models = useGatewayModels(gatewayUrl, apiKey);
   const [urlDraft, setUrlDraft] = useState(gatewayUrl);
   const [keyDraft, setKeyDraft] = useState(apiKey);
-  const agentChoices = useMemo(
-    () => agentOptions.map((option) => ({ ...option, label: t(option.label) })),
-    [t],
-  );
   const save = useCallback(
     (changes: Partial<typeof settings.values>) => {
       void settings.save({ ...settings.values, ...changes }, settings.revision);
     },
     [settings],
-  );
-  const changeAgents = useCallback(
-    (agents: string) => save({ providers: agents === EVERY_AGENT ? [] : [agents] }),
-    [save],
   );
   const modelChoices = useMemo(() => withCurrent(models.options, model), [models.options, model]);
   const fallbackChoices = useMemo(
@@ -134,15 +113,6 @@ function SettingsForm({ settings, style }: { settings: ReadySettings; style: { c
   return (
     <SettingsSection title={t("settings.section")}>
       <SettingsCard>
-        <SettingsSelect
-          label={t("settings.suggestFor")}
-          hint={t("settings.suggestForHint")}
-          // A list saved by an earlier build shows as is until another option is chosen.
-          value={providers.length === 0 ? EVERY_AGENT : providers.join(", ")}
-          options={agentChoices}
-          disabled={settings.saving}
-          onValueChange={changeAgents}
-        />
         <SettingsInput
           label={t("settings.gateway")}
           hint={t("settings.gatewayHint")}

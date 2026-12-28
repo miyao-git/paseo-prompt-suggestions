@@ -34,8 +34,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/961853266hyt/paseo-plugins.git",
-    "directory": "plugins/prompt-suggestions"
+    "url": "https://github.com/miyao-git/paseo-prompt-suggestions.git"
   },
   "type": "module",
   "private": true

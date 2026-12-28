@@ -22,9 +22,8 @@ SOFTWARE.
 
 ---
 
-Portions of server/generate.ts (the headless `claude -p` flag set) and
-client/web.ts (composer field lookup through the React fiber tree and the
-native value setter) are adapted from PromptKit
+Portions of client/web.ts (composer field lookup through the React fiber tree
+and the native value setter) are adapted from PromptKit
 (https://github.com/hungcuong9125/paseo-prompt-kit), used under the MIT License:
 
 Copyright (c) 2026 hungcuong9125

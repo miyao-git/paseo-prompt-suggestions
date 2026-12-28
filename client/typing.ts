@@ -1,9 +1,9 @@
 import type { SuggestionEntry } from "./suggestion-store";
 
 /**
- * Typing into the composer hides the suggestion, as in Claude Code. A stray keypress should not
- * cost it: what was typed is remembered, and when the box is emptied again the suggestion comes
- * back if nothing longer than this was typed. A real draft stays dismissed.
+ * Typing into the composer hides the suggestion. A stray keypress should not cost it: what was
+ * typed is remembered, and when the box is emptied again the suggestion comes back if nothing
+ * longer than this was typed. A real draft stays dismissed.
  */
 export const ACCIDENTAL_CHARS = 2;
 

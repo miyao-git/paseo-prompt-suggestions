@@ -150,8 +150,7 @@ export function startComposerBridge(store: SuggestionStore): () => void {
     return { field, agentId, entry };
   }
 
-  // Typing hides the suggestion, as in Claude Code; emptying the box after a stray keypress
-  // brings it back.
+  // Typing hides the suggestion; emptying the box after a stray keypress brings it back.
   function onInput(event: InputLikeEvent): void {
     const field = asComposerField(event.target);
     if (!field) return;

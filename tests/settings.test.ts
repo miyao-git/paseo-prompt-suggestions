@@ -1,16 +1,13 @@
 import { describe, expect, test } from "vitest";
-import { type SuggestionSettings, suggestionSettings, suggestsFor } from "../shared/settings";
-
-const base: SuggestionSettings = suggestionSettings.schema.parse({});
+import { suggestionSettings } from "../shared/settings";
 
 describe("suggestion settings", () => {
-  test("default to every provider, the local gateway, Haiku first and DeepSeek Flash after", () => {
+  test("default to the local gateway, DeepSeek Flash first and Haiku after", () => {
     expect(suggestionSettings.schema.parse({})).toEqual({
-      providers: [],
       gatewayUrl: "http://127.0.0.1:3425/v1",
       apiKey: "",
-      model: "kiro/claude-haiku-5.5",
-      fallbackModel: "group/deepseek-flash",
+      model: "group/deepseek-flash",
+      fallbackModel: "kiro/claude-haiku-5.5",
     });
   });
 
@@ -22,9 +19,19 @@ describe("suggestion settings", () => {
     expect(suggestionSettings.schema.safeParse({ gatewayUrl: "not a url" }).success).toBe(false);
   });
 
-  test("suggest for every provider when none is listed", () => {
-    expect(suggestsFor({ ...base, providers: [] }, "opencode")).toBe(true);
-    expect(suggestsFor({ ...base, providers: ["claude"] }, "claude")).toBe(true);
-    expect(suggestsFor({ ...base, providers: ["claude"] }, "codex")).toBe(false);
+  test("keeps settings saved before the provider filter was dropped", () => {
+    const saved = {
+      providers: ["claude"],
+      gatewayUrl: "http://127.0.0.1:3425/v1",
+      apiKey: "",
+      model: "group/deepseek-flash",
+      fallbackModel: "",
+    };
+    expect(suggestionSettings.schema.parse(saved)).toEqual({
+      gatewayUrl: "http://127.0.0.1:3425/v1",
+      apiKey: "",
+      model: "group/deepseek-flash",
+      fallbackModel: "",
+    });
   });
 });

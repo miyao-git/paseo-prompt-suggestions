@@ -1,30 +1,30 @@
-Prompt suggestions predicts the message you are likely to send next when an agent finishes a turn, and puts it one keystroke away.
+Prompt suggestions predicts the message you are likely to send next when an agent finishes a turn, and puts it one keystroke away. Predictions run on an OpenAI-compatible gateway you configure, a local one by default.
 
-On web and desktop the suggestion appears as the greyed-out placeholder of the agent's message box. Press Tab in the empty box to fill it in, then edit it or press Enter to send. Typing anything else dismisses it, and it disappears as soon as the agent starts its next turn. Where there is no Tab key, in the iOS and Android apps and on phone-sized web (a mobile browser or the installed web app), the suggestion appears instead as a small card below the agent's last reply, with Send and Copy buttons.
+A suggestion needs something to predict from: the agent's last reply has to close on a question, an offer or a list of options, the conversation needs at least two messages from you, and the turn has to have completed. Subagents and workers another agent dispatched get none, and a plain report of finished work costs no model call.
 
-Suggestions start from the second exchange of a conversation and only follow turns that completed. Subagents get none.
+On web and desktop the suggestion is the greyed-out placeholder of the agent's message box. Press Tab in the empty box to fill it in, then edit it or press Enter to send. Typing hides it; emptying the box after a stray keypress of a character or two brings it back. Where there is no Tab key, in the iOS and Android apps and on phone-sized web, the suggestion is a small card below the agent's last reply, with Send and Copy buttons.
 
 ## Setup
 
-Requires Paseo 0.11.2 or later and the Claude Code CLI (`claude`) installed and signed in on the daemon host. Every prediction runs on Claude Haiku through that CLI by default, whichever agent you are talking to.
-
-On Paseo 0.13 or later the plugin shows its text in the app's language, English or Simplified Chinese; earlier versions show English.
+Requires Paseo 0.22 or later and an OpenAI-compatible gateway the daemon host can reach. The plugin's text follows the app's language, English or Simplified Chinese.
 
 ## Settings
 
-In Settings → Plugins, open the ⋯ menu of Prompt suggestions and choose Settings. The settings are shared by every client of the host:
+In Settings → Plugins, open the ⋯ menu of Prompt suggestions and choose Settings. The settings are shared by every client of the host and apply from the next prediction:
 
-- **Suggest for**: All agents, the default, or Claude agents only. Choose Claude agents only to keep conversations with Codex, OpenCode and other agents from being sent to Anthropic.
-- **Model**: Latest Haiku (the default), Latest Sonnet or Latest Opus, which follow the newest model of each family, or a specific Claude model from the list Paseo offers for Claude agents. Larger models predict more slowly and use more of your Claude usage.
-
-A change is saved as soon as you choose it and applies from the next prediction, without reloading the plugin.
+- **Gateway**: base URL of the OpenAI-compatible API; `/chat/completions` and `/models` are appended. Defaults to `http://127.0.0.1:3425/v1`.
+- **API key**: optional, sent as a Bearer token; leave empty when the gateway needs none.
+- **Model**: any model the gateway lists. Defaults to `group/deepseek-flash`.
+- **Fallback model**: used when the first model fails or is slow; empty turns it off.
 
 ## What it sends and where
 
-After each completed turn, the plugin takes the most recent part of the conversation (user and agent messages, plus one line per tool call with its name and status, about 6,000 characters at most) and passes it to `claude -p` on the daemon host, which sends it to Anthropic. Unless you choose Claude agents only in the settings, this applies to every agent: with Codex, OpenCode or any other non-Claude agent, that part of the conversation still goes to Anthropic to make the prediction. The run has no tools, no MCP servers, no hooks and no saved session, so it cannot act on your project and does not appear in your Claude Code history. It also loads none of your CLAUDE.md, rules or memory files, so your personal `~/.claude/CLAUDE.md` is not sent along. Your Claude Code settings still apply, so a gateway, proxy, Bedrock or Vertex setup or `apiKeyHelper` you configured there is used as usual. It counts toward your Claude usage like any other request. Suggestions arrive two to five seconds after a turn ends.
+After a completed turn the plugin reads the newest part of the conversation from Paseo: your messages and the agent's replies, plus one line per tool call with its name and status, at most 24,000 characters, with the last reply kept up to 12,000. It adds the workspace path, the session title, the message the session started with and up to eight earlier messages of yours for their wording. That text goes to the gateway as one chat completion. The request has no tools and no access to your files, and nothing is sent anywhere else.
 
-At most two predictions run at once across all agents; the rest wait their turn. A prediction that cannot start within 15 seconds is skipped, and one still waiting when the agent starts its next turn never runs.
+At most two predictions run at once across all agents; the rest wait their turn. A prediction has 20 seconds in total, waiting included: one that cannot start within 15 seconds is skipped, the first model gets 5 seconds before the fallback takes over, and a prediction still running when the agent starts its next turn is dropped.
+
+Shown suggestions and the prompts they ran on are recorded on the daemon host under `~/.paseo/prompt-suggestions/`, for measuring how often they hit.
 
 ## Limits
 
-The web and desktop placeholder relies on how the Paseo app currently renders its message box, not on a plugin API. If a Paseo update changes that, the plugin falls back to the card instead of the placeholder. Suggestions are kept in the daemon's memory and are gone after a daemon restart. So far the plugin has been tested with Claude Code agents only.
+The web and desktop placeholder relies on how the Paseo app currently renders its message box, not on a plugin API. If a Paseo update changes that, the plugin falls back to the card. Suggestions are kept in the daemon's memory and are gone after a daemon restart.

@@ -2,6 +2,14 @@
 
 ## Unreleased (local fork)
 
+- The "Suggest for" setting (all agents, or Claude agents only) is gone. It existed to keep other
+  agents' conversations away from Anthropic, which no longer applies now that predictions go to
+  the gateway you configure. Settings saved with it keep working; the value is ignored.
+- The default model is `group/deepseek-flash` with `kiro/claude-haiku-5.5` as the fallback, the
+  order that answers on the default gateway.
+- README and the OVERVIEW pages describe this fork: installing from git, the gateway settings,
+  when a turn gets no suggestion, and what is recorded. The LICENSE no longer credits
+  `server/generate.ts` to PromptKit, which no longer holds the `claude -p` flag set.
 - No suggestion for a worker another agent dispatched. Paseo leaves `parentAgentId` null for
   those and marks them with the labels `dispatch=worker` and `paseo.parent-agent-id`, which the
   plugin now reads; before, most generations ran for turns no person would answer.

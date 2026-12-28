@@ -90,14 +90,6 @@ export function buildPrompt(
   return sections.join("\n\n");
 }
 
-/** The recent conversation as plain lines, newest last, within `budgetChars`. */
-export function buildTranscript(
-  timeline: readonly TimelineItem[],
-  budgetChars = DEFAULT_BUDGET_CHARS,
-): string {
-  return recentLines(toEntries(timeline), budgetChars).lines.join("\n");
-}
-
 function recentLines(entries: readonly Entry[], budgetChars: number) {
   const lines = entries.map((entry, index) => {
     const max = index === entries.length - 1 ? MAX_LAST_ENTRY_CHARS : MAX_ENTRY_CHARS;

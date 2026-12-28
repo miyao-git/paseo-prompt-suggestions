@@ -1,7 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
   buildPrompt,
-  buildTranscript,
   countUserMessages,
   lastUserMessage,
   type TimelineItem,
@@ -23,10 +22,11 @@ const conversation: TimelineItem[] = [
   { type: "error", message: "network hiccup" },
 ];
 
-describe("buildTranscript", () => {
+describe("the conversation in the prompt", () => {
   test("joins assistant chunks, summarizes tools and skips reasoning", () => {
-    expect(buildTranscript(conversation)).toBe(
+    expect(buildPrompt(conversation)).toBe(
       [
+        "Conversation:",
         "User: fix the login bug",
         "Assistant: Found it. Want me to run the tests?",
         "Tool: Bash (completed)",
@@ -36,19 +36,20 @@ describe("buildTranscript", () => {
   });
 
   test("keeps the newest lines within the budget", () => {
-    const transcript = buildTranscript(conversation, 60);
-    expect(transcript).toBe(["Tool: Bash (completed)", "Error: network hiccup"].join("\n"));
+    const prompt = buildPrompt(conversation, {}, 60);
+    expect(prompt).toContain("Task this session started with:\nfix the login bug");
+    expect(prompt.endsWith("Conversation:\nTool: Bash (completed)\nError: network hiccup")).toBe(true);
   });
 
   test("always keeps the newest line, clipped to keep its end", () => {
     const long: TimelineItem[] = [
       { type: "assistant_message", text: `${"a".repeat(20_000)} Shall I deploy?` },
     ];
-    const transcript = buildTranscript(long, 10);
-    expect(transcript.startsWith("Assistant: aaa")).toBe(true);
-    expect(transcript.endsWith("Shall I deploy?")).toBe(true);
-    expect(transcript).toContain(" … ");
-    expect(transcript.length).toBeLessThanOrEqual("Assistant: ".length + 12_000);
+    const prompt = buildPrompt(long, {}, 10);
+    expect(prompt.startsWith("Conversation:\nAssistant: aaa")).toBe(true);
+    expect(prompt.endsWith("Shall I deploy?")).toBe(true);
+    expect(prompt).toContain(" … ");
+    expect(prompt.length).toBeLessThanOrEqual("Conversation:\nAssistant: ".length + 12_000);
   });
 });
 

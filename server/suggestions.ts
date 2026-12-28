@@ -1,5 +1,5 @@
 import type { PluginLifecycleEvents } from "@getpaseo/plugin/server";
-import { type SuggestionSettings, suggestsFor } from "../shared/settings";
+import type { SuggestionSettings } from "../shared/settings";
 import type { SuggestionRow } from "../shared/suggestion-row";
 import { normalizeSuggestion } from "./filter";
 import { invitesReply } from "./gate";
@@ -251,10 +251,10 @@ export function createSuggestionCoordinator(deps: SuggestionCoordinatorDeps): Su
 
       if (event.outcome.kind !== "completed") return;
       const settings = deps.settings();
-      if (!settings || !suggestsFor(settings, event.agent.provider)) return;
+      if (!settings) return;
       const recent = await read();
       if (!recent) return;
-      // Like Claude Code, the first exchange gets no suggestion.
+      // One message is not a conversation to predict from, so the first exchange gets nothing.
       const hasHistory = recent.hasOlder || countUserMessages(recent.items) >= 2;
       if (!hasHistory) return;
       // Nothing to predict from a reply that asks nothing: no model call, no suggestion.
@@ -289,9 +289,10 @@ export function createSuggestionCoordinator(deps: SuggestionCoordinatorDeps): Su
           }
           return;
         }
-        // Read again: a save while this waited applies to it, so an excluded provider stays excluded.
+        // Read again: a save while this waited applies to it, and settings that turned invalid
+        // stop the run instead of sending the conversation with the values read before.
         const latest = deps.settings();
-        if (!latest || !suggestsFor(latest, event.agent.provider)) {
+        if (!latest) {
           release();
           if (state.controller === controller) state.controller = null;
           deps.log(`No suggestion for agent ${event.agent.id}: settings changed while it waited`);

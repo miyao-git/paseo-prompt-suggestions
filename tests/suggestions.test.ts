@@ -70,15 +70,14 @@ async function flushPromises(): Promise<void> {
 }
 
 const defaults: SuggestionSettings = {
-  providers: [],
   gatewayUrl: "http://gateway.test/v1",
   apiKey: "",
-  model: "haiku",
+  model: "group/deepseek-flash",
   fallbackModel: "",
 };
 
 /** A generator reply as the gateway client returns it. */
-function result(text: string | null, model = "haiku"): GenerateResult | null {
+function result(text: string | null, model = "group/deepseek-flash"): GenerateResult | null {
   return text === null ? null : { text, model, elapsedMs: 42, failures: [] };
 }
 
@@ -175,20 +174,15 @@ describe("suggestion coordinator", () => {
   });
 
   test("passes the prompt and the configured models to the generator", async () => {
-    const { coordinator, requests } = coordinatorReplying("run the tests", { ...defaults, providers: [], model: "sonnet" });
+    const { coordinator, requests } = coordinatorReplying("run the tests", {
+      ...defaults,
+      model: "kiro/claude-haiku-5.5",
+      fallbackModel: "group/deepseek-flash",
+    });
     await coordinator.turnEnded(turnEnded(), recorder().write, live());
-    expect(requests[0]?.model).toBe("sonnet");
+    expect(requests[0]?.model).toBe("kiro/claude-haiku-5.5");
+    expect(requests[0]?.fallbackModel).toBe("group/deepseek-flash");
     expect(requests[0]?.prompt).toContain("Want me to run the tests?");
-  });
-
-  test("suggests only for the configured providers", async () => {
-    const { coordinator, signals } = coordinatorReplying("run the tests", { ...defaults, providers: ["claude"], model: "haiku" });
-    const { write, writes } = recorder();
-    const codex = turnEnded({ agent: { ...turnEnded().agent, id: "agent-2", provider: "codex" } });
-    await coordinator.turnEnded(codex, write, live());
-    expect(signals).toHaveLength(0);
-    await coordinator.turnEnded(turnEnded(), write, live());
-    expect(writes).toEqual([{ rowId: "row-1", row: { status: "ready", text: "run the tests" } }]);
   });
 
   test("suggests nothing while settings are unavailable", async () => {
@@ -204,7 +198,9 @@ describe("suggestion coordinator", () => {
     const { write, writes } = recorder();
     await coordinator.turnEnded(turnEnded(), write, live());
     expect(writes).toEqual([]);
-    expect(logs).toEqual(['No suggestion for agent agent-1: haiku, 42 ms replied "Looks good, thanks!"']);
+    expect(logs).toEqual([
+      'No suggestion for agent agent-1: group/deepseek-flash, 42 ms replied "Looks good, thanks!"',
+    ]);
   });
 
   test("logs a failed generation and still dismisses on the next turn", async () => {
@@ -212,7 +208,7 @@ describe("suggestion coordinator", () => {
     const coordinator = createSuggestionCoordinator({
       settings: () => defaults,
       generate: async () => {
-        throw new Error("claude -p failed (exit 1): not logged in");
+        throw new Error("group/deepseek-flash: HTTP 402 {\"error\":\"quota exhausted\"}");
       },
       createRowId: () => "row-1",
       log: (message) => logs.push(message),
@@ -223,7 +219,7 @@ describe("suggestion coordinator", () => {
     await coordinator.invalidate("agent-1", write);
     expect(writes).toEqual([]);
     expect(logs).toEqual([
-      "Suggestion generation failed for agent agent-1: claude -p failed (exit 1): not logged in",
+      "Suggestion generation failed for agent agent-1: group/deepseek-flash: HTTP 402 {\"error\":\"quota exhausted\"}",
     ]);
   });
 
@@ -312,7 +308,7 @@ describe("suggestion coordinator", () => {
     await coordinator.turnEnded(turnEnded(), write, live());
     expect(writes).toEqual([]);
     expect(logs).toEqual([
-      'No suggestion for agent agent-1: haiku, 42 ms replied "Want me to run the tests"',
+      'No suggestion for agent agent-1: group/deepseek-flash, 42 ms replied "Want me to run the tests"',
     ]);
   });
 
@@ -510,26 +506,46 @@ describe("generation limit", () => {
 
   test("applies settings saved while a generation waited for a slot", async () => {
     let settings = defaults;
+    const { coordinator, runs } = coordinatorWaiting(() => settings);
+    const { write } = recorder();
+    const busy = ["agent-1", "agent-2"].map((id) =>
+      coordinator.turnEnded(endedFor(id), write, live()),
+    );
+    const queued = coordinator.turnEnded(endedFor("agent-3"), write, live());
+    await flushPromises();
+
+    settings = { ...defaults, model: "kiro/claude-haiku-5.5" };
+    runs[0]?.reply.resolve("run the tests");
+    await flushPromises();
+
+    // The queued turn runs on the model saved after it started waiting.
+    expect(runs.map((run) => run.request.model)).toEqual([
+      "group/deepseek-flash",
+      "group/deepseek-flash",
+      "kiro/claude-haiku-5.5",
+    ]);
+    for (const run of runs) run.reply.resolve("run the tests");
+    await Promise.all([...busy, queued]);
+  });
+
+  test("drops a queued generation when the settings turned invalid while it waited", async () => {
+    let settings: SuggestionSettings | null = defaults;
     const { coordinator, runs, logs } = coordinatorWaiting(() => settings);
     const { write } = recorder();
     const busy = ["agent-1", "agent-2"].map((id) =>
       coordinator.turnEnded(endedFor(id), write, live()),
     );
-    const codex = turnEnded({ agent: { ...turnEnded().agent, id: "agent-3", provider: "codex" } });
-    const queuedCodex = coordinator.turnEnded(codex, write, live());
-    const queuedClaude = coordinator.turnEnded(endedFor("agent-4"), write, live());
+    const queued = coordinator.turnEnded(endedFor("agent-3"), write, live());
     await flushPromises();
 
-    settings = { ...defaults, providers: ["claude"], model: "sonnet" };
+    settings = null;
     runs[0]?.reply.resolve("run the tests");
-    await queuedCodex;
-    await flushPromises();
+    await queued;
 
-    // The Codex conversation is never sent; the queued Claude one runs on the new model.
-    expect(runs.map((run) => run.request.model)).toEqual(["haiku", "haiku", "sonnet"]);
+    expect(runs).toHaveLength(2);
     expect(logs).toContain("No suggestion for agent agent-3: settings changed while it waited");
     for (const run of runs) run.reply.resolve("run the tests");
-    await Promise.all([...busy, queuedClaude]);
+    await Promise.all(busy);
   });
 
   test("gives up waiting before the budget runs out", async () => {
