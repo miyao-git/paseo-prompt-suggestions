@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased (local fork)
+
+- No suggestion for a worker another agent dispatched. Paseo leaves `parentAgentId` null for
+  those and marks them with the labels `dispatch=worker` and `paseo.parent-agent-id`, which the
+  plugin now reads; before, most generations ran for turns no person would answer.
+- No suggestion, and no model call, when the agent's last reply closes without a question, an
+  offer or a list of options: nothing to predict from a plain report.
+- The filter drops a bare consent ("好的", "好的，继续", "OK") and a prediction that copies a
+  sentence of the agent's own reply; short quotes of an offer stay.
+- `history.jsonl` records a suggestion only when a new message followed it, so turns the agent
+  ran on its own no longer repeat the same message. Each record now also keeps the message that
+  opened the turn (`openedBy`) and the end of the agent's last reply (`closing`), and every
+  finished generation writes its prompt to `prompts.jsonl` next to it.
+- `npm run replay` replays recorded turns through the gate and the filter, and with `--live`
+  asks the model again with each stored prompt, so prompt variants can be compared on real
+  conversations.
+
 ## 0.3.0-gw.1 (local fork)
 
 Forked from 961853266hyt/paseo-plugins@f77cb9b (plugins/prompt-suggestions 0.3.0, MIT).

@@ -2,8 +2,16 @@ import type { PluginLifecycleEvents } from "@getpaseo/plugin/server";
 import { type SuggestionSettings, suggestsFor } from "../shared/settings";
 import type { SuggestionRow } from "../shared/suggestion-row";
 import { normalizeSuggestion } from "./filter";
+import { invitesReply } from "./gate";
 import { GENERATION_TIMEOUT_MS, type GenerateResult } from "./generate";
-import { buildPrompt, countUserMessages, lastUserMessage, type TimelineItem } from "./transcript";
+import { isDispatchedWorker } from "./labels";
+import {
+  buildPrompt,
+  countUserMessages,
+  lastAssistantMessage,
+  lastUserMessage,
+  type TimelineItem,
+} from "./transcript";
 
 /** The newest part of an agent's conversation, oldest item first. */
 export interface RecentTimeline {
@@ -23,12 +31,22 @@ export type TurnEndedEvent = Pick<
   "agent" | "turnId" | "outcome"
 > & {
   readTimeline(): Promise<RecentTimeline>;
+  /**
+   * The agent's labels, or null when they cannot be read. Absent when the host cannot read
+   * them; then every top-level agent counts as one the developer talks to.
+   */
+  readLabels?(): Promise<Record<string, string> | null>;
 };
 
 /** Generations running at once across all agents; a free gateway may rate limit more. */
 export const MAX_CONCURRENT_GENERATIONS = 2;
 /** A run takes about three seconds; one started with less budget left would only be killed. */
 const MIN_RUN_MS = 5_000;
+/**
+ * How much of the agent's last reply is kept with a recorded suggestion: enough for the reply
+ * gate's list window, small enough to keep the history file readable.
+ */
+const CLOSING_CHARS = 1_200;
 
 /** Writes this plugin's row for one agent; the same row id replaces the earlier row in place. */
 export type RowWriter = (rowId: string, row: SuggestionRow) => Promise<void>;
@@ -50,9 +68,18 @@ export interface SuggestionCoordinatorDeps {
   generate(request: GenerationRequest): Promise<GenerateResult | null>;
   /** A shown suggestion next to the message the developer actually sent after it. */
   record?(outcome: SuggestionOutcome): void;
+  /** Every finished generation with the prompt it ran on, for replaying prompt variants. */
+  recordPrompt?(run: GenerationRun): void;
   createRowId(): string;
   log(message: string): void;
   logError(message: string, error: unknown): void;
+}
+
+/** A run of the generator, kept so a prompt can be replayed against the same turn later. */
+export interface GenerationRun {
+  at: string;
+  agentId: string;
+  prompt: string;
 }
 
 export interface SuggestionOutcome {
@@ -67,6 +94,10 @@ export interface SuggestionOutcome {
   actual: string;
   /** Sent exactly as suggested, Tab and Enter. */
   accepted: boolean;
+  /** The message that opened the turn the suggestion answered. */
+  openedBy: string | null;
+  /** The end of the agent's last reply: what the suggestion was predicted from. */
+  closing: string;
 }
 
 interface ShownSuggestion {
@@ -74,6 +105,10 @@ interface ShownSuggestion {
   model: string;
   elapsedMs: number;
   text: string;
+  /** The message that opened the turn the suggestion answers; the next one must differ. */
+  openedBy: string | null;
+  /** The end of the agent's last reply. */
+  closing: string;
 }
 
 interface AgentState {
@@ -171,8 +206,16 @@ export function createSuggestionCoordinator(deps: SuggestionCoordinatorDeps): Su
       const state = stateOf(event.agent.id);
       await dismissLive(state, write);
 
-      const isTopLevel = event.agent.parentAgentId === null;
-      if (!isTopLevel) return;
+      const shown = state.shown;
+      state.shown = null;
+
+      // A worker another agent dispatched is answered by that agent, not by a person: no
+      // suggestion, and nothing to record. Reading its conversation would only cost a fetch.
+      if (event.agent.parentAgentId !== null) return;
+      if (event.readLabels && isDispatchedWorker(await event.readLabels())) {
+        deps.log(`No suggestion for agent ${event.agent.id}: dispatched worker`);
+        return;
+      }
 
       let timeline: RecentTimeline | null = null;
       async function read(): Promise<RecentTimeline | null> {
@@ -185,11 +228,11 @@ export function createSuggestionCoordinator(deps: SuggestionCoordinatorDeps): Su
         return timeline;
       }
 
-      const shown = state.shown;
-      state.shown = null;
+      // Only a message sent after the suggestion says anything about it. Without a new one the
+      // agent kept working on its own, and the old message would be counted again and again.
       if (shown && deps.record) {
         const actual = lastUserMessage((await read())?.items ?? []);
-        if (actual !== null) {
+        if (actual !== null && actual !== shown.openedBy) {
           deps.record({
             at: shown.at,
             agentId: event.agent.id,
@@ -200,6 +243,8 @@ export function createSuggestionCoordinator(deps: SuggestionCoordinatorDeps): Su
             suggestion: shown.text,
             actual,
             accepted: actual.trim() === shown.text,
+            openedBy: shown.openedBy,
+            closing: shown.closing,
           });
         }
       }
@@ -212,6 +257,12 @@ export function createSuggestionCoordinator(deps: SuggestionCoordinatorDeps): Su
       // Like Claude Code, the first exchange gets no suggestion.
       const hasHistory = recent.hasOlder || countUserMessages(recent.items) >= 2;
       if (!hasHistory) return;
+      // Nothing to predict from a reply that asks nothing: no model call, no suggestion.
+      const lastReply = lastAssistantMessage(recent.items);
+      if (!invitesReply(lastReply)) {
+        deps.log(`No suggestion for agent ${event.agent.id}: the last reply invites no answer`);
+        return;
+      }
       const prompt = buildPrompt(recent.items, {
         cwd: event.agent.cwd,
         title: event.agent.title,
@@ -270,21 +321,25 @@ export function createSuggestionCoordinator(deps: SuggestionCoordinatorDeps): Su
       state.controller = null;
 
       if (!result) return;
+      const at = new Date().toISOString();
+      deps.recordPrompt?.({ at, agentId: event.agent.id, prompt });
       for (const failure of result.failures) {
         deps.log(`Falling back for agent ${event.agent.id}: ${failure}`);
       }
       const by = `${result.model}, ${result.elapsedMs} ms`;
-      const text = normalizeSuggestion(result.text);
+      const text = normalizeSuggestion(result.text, { lastAssistantText: lastReply });
       if (!text) {
         deps.log(`No suggestion for agent ${event.agent.id}: ${by} replied ${JSON.stringify(result.text)}`);
         return;
       }
       deps.log(`Suggested ${JSON.stringify(text)} for agent ${event.agent.id} (${by})`);
       state.shown = {
-        at: new Date().toISOString(),
+        at,
         model: result.model,
         elapsedMs: result.elapsedMs,
         text,
+        openedBy: lastUserMessage(recent.items),
+        closing: (lastReply ?? "").slice(-CLOSING_CHARS),
       };
       const rowId = deps.createRowId();
       // Claimed before the write, so a turn opening during it still dismisses this row.

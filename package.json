@@ -16,7 +16,8 @@
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "replay": "vite-node scripts/replay.ts"
   },
   "devDependencies": {
     "@getpaseo/plugin": "0.13.0",

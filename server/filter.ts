@@ -23,6 +23,12 @@ const SHORT_REPLIES = new Set([
 ]);
 
 const SENTENCE_BREAK = /[.!?]\s+\S|[。！？]\s*\S/g;
+/** Consent that names no action: "好的", "好的，继续", "OK". The developer never sent one. */
+const VAGUE_CONSENT =
+  /^(?:好的?|可以|行|嗯|ok|okay|sure|收到|明白|当然)[\s，,、。.!！]*(?:那|那就)?(?:继续|接着|然后|往下|开始|执行|好|吧)?[\s。.!！]*$/i;
+/** Shorter than this is a phrase people really send, which the agent's reply may well contain. */
+const MIN_ECHO_CHARS = 16;
+const SENTENCE_BREAKS = /[\n。！？!?；;]+|\.\s+/;
 const WRAPPING_TAG = /^<([a-z_-]+)>([\s\S]*)<\/\1>$/i;
 const LEADING_LABEL =
   /^(suggestion|suggested (message|prompt|reply)|next message|reply|response|answer|建议|下一句|回复)\s*[:：]\s*/i;
@@ -47,20 +53,46 @@ const REJECTIONS: ReadonlyArray<readonly [string, (text: string, lower: string) 
   ],
   ["evaluative", (text) => /(谢谢|感谢|很好|完美|不错|太棒)/.test(text)],
   ["label", (text) => /^\w+:\s/.test(text)],
+  ["vague-consent", (text) => VAGUE_CONSENT.test(text)],
 ];
+
+export interface SuggestionContext {
+  /** The agent's last reply, to catch a prediction that only repeats what it just said. */
+  lastAssistantText?: string | null;
+}
 
 /**
  * Cleans a raw model reply into one short next prompt, or returns null when the reply is not
  * something the user would plausibly send as-is.
  */
-export function normalizeSuggestion(raw: string | null): string | null {
+export function normalizeSuggestion(
+  raw: string | null,
+  context: SuggestionContext = {},
+): string | null {
   if (raw === null) return null;
   const text = unwrap(raw.trim());
   if (text.length === 0) return null;
   const lower = text.toLowerCase();
   if (REJECTIONS.some(([, rejects]) => rejects(text, lower))) return null;
   if (!hasSensibleLength(text, lower)) return null;
+  if (echoesAssistant(text, context.lastAssistantText)) return null;
   return text;
+}
+
+/** A prediction copied from the agent's own reply is the agent talking, not the developer. */
+function echoesAssistant(text: string, assistantText: string | null | undefined): boolean {
+  if (!assistantText) return false;
+  const needle = squash(text);
+  if (needle.length === 0) return false;
+  // A whole sentence or line of the reply, or a long stretch of it. Short quotes of an offer
+  // ("run the tests") are how people answer, so they stay.
+  if (needle.length >= MIN_ECHO_CHARS && squash(assistantText).includes(needle)) return true;
+  return assistantText.split(SENTENCE_BREAKS).some((sentence) => squash(sentence) === needle);
+}
+
+/** Case, spacing and punctuation aside, so a copy still matches. */
+export function squash(text: string): string {
+  return text.toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, "");
 }
 
 function unwrap(text: string): string {

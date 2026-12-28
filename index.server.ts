@@ -11,6 +11,7 @@ import { setFlagsFromString } from "node:v8";
 import { generateSuggestion, listModels } from "./server/generate";
 import {
   createSuggestionCoordinator,
+  type GenerationRun,
   type RecentTimeline,
   type RowWriter,
   type SuggestionOutcome,
@@ -62,6 +63,22 @@ const OPENING_ENTRIES = 10;
  * often they hit. Stays on this host.
  */
 const HISTORY_FILE = join(homedir(), ".paseo", "prompt-suggestions", "history.jsonl");
+/** Every finished generation with the prompt it ran on, for replaying prompt variants. */
+const PROMPTS_FILE = join(homedir(), ".paseo", "prompt-suggestions", "prompts.jsonl");
+
+function appendLine(file: string, value: unknown): void {
+  void mkdir(dirname(file), { recursive: true })
+    .then(() => appendFile(file, `${JSON.stringify(value)}\n`, "utf8"))
+    .catch((error) => logError(`Could not write ${file}`, error));
+}
+
+function recordOutcome(outcome: SuggestionOutcome): void {
+  appendLine(HISTORY_FILE, outcome);
+}
+
+function recordPrompt(run: GenerationRun): void {
+  appendLine(PROMPTS_FILE, run);
+}
 
 async function readRecentTimeline(
   agentId: string,
@@ -83,10 +100,22 @@ async function readRecentTimeline(
   return { items, hasOlder: true, firstUserMessage };
 }
 
-function recordOutcome(outcome: SuggestionOutcome): void {
-  void mkdir(dirname(HISTORY_FILE), { recursive: true })
-    .then(() => appendFile(HISTORY_FILE, `${JSON.stringify(outcome)}\n`, "utf8"))
-    .catch((error) => logError(`Could not write ${HISTORY_FILE}`, error));
+/**
+ * The agent's labels, or null when they cannot be read. Paseo's hook event does not carry them,
+ * and its `parentAgentId` stays null for workers another agent dispatched, so the labels are what
+ * tell a worker's turns from a conversation with the developer.
+ */
+async function readAgentLabels(
+  agentId: string,
+  { paseo }: PluginHookContext,
+): Promise<Record<string, string> | null> {
+  try {
+    const snapshot = await paseo.agents.ref(agentId).refresh();
+    return snapshot?.agent.labels ?? null;
+  } catch (error) {
+    logError(`Could not read the labels of agent ${agentId}`, error);
+    return null;
+  }
 }
 
 export default function contribute(server: PluginServerContext) {
@@ -118,6 +147,7 @@ export default function contribute(server: PluginServerContext) {
     settings: () => current,
     generate: (request) => generateSuggestion(request),
     record: recordOutcome,
+    recordPrompt,
     // Row ids must stay unique across plugin reloads: daemon memory keeps earlier rows.
     createRowId: () => `suggestion-${randomUUID()}`,
     log,
@@ -137,7 +167,13 @@ export default function contribute(server: PluginServerContext) {
   const removers = [
     server.on("agent.turn_ended", ({ agent, turnId, outcome }, context) =>
       coordinator.turnEnded(
-        { agent, turnId, outcome, readTimeline: () => readRecentTimeline(agent.id, context) },
+        {
+          agent,
+          turnId,
+          outcome,
+          readTimeline: () => readRecentTimeline(agent.id, context),
+          readLabels: () => readAgentLabels(agent.id, context),
+        },
         rowWriter(agent.id, context),
         context.signal,
       ),

@@ -5,8 +5,10 @@ import type { SuggestionRow } from "../shared/suggestion-row";
 import {
   createSuggestionCoordinator,
   type GenerationRequest,
+  type GenerationRun,
   MAX_CONCURRENT_GENERATIONS,
   type RowWriter,
+  type SuggestionOutcome,
   type TurnEndedEvent,
 } from "../server/suggestions";
 import type { TimelineItem } from "../server/transcript";
@@ -270,6 +272,50 @@ describe("suggestion coordinator", () => {
     ]);
   });
 
+  test("suggests nothing after a reply that invites no answer", async () => {
+    const { coordinator, signals, logs } = coordinatorReplying("run the tests");
+    const { write, writes } = recorder();
+    const report: TimelineItem[] = [
+      { type: "user_message", text: "fix the bug" },
+      { type: "assistant_message", text: "Fixed and committed." },
+      { type: "user_message", text: "and the other one" },
+      { type: "assistant_message", text: "Done. Committed that one too." },
+    ];
+    await coordinator.turnEnded(turnEnded({}, report), write, live());
+    expect(writes).toEqual([]);
+    expect(signals).toHaveLength(0);
+    expect(logs).toEqual([
+      "No suggestion for agent agent-1: the last reply invites no answer",
+    ]);
+  });
+
+  test("suggests nothing for a worker another agent dispatched", async () => {
+    const { coordinator, signals, logs } = coordinatorReplying("run the tests");
+    const { write, writes } = recorder();
+    const worker = turnEnded({ readLabels: async () => ({ dispatch: "worker" }) });
+    await coordinator.turnEnded(worker, write, live());
+    expect(writes).toEqual([]);
+    expect(signals).toHaveLength(0);
+    expect(logs).toEqual(["No suggestion for agent agent-1: dispatched worker"]);
+  });
+
+  test("suggests when the labels cannot be read", async () => {
+    const { coordinator } = coordinatorReplying("run the tests");
+    const { write, writes } = recorder();
+    await coordinator.turnEnded(turnEnded({ readLabels: async () => null }), write, live());
+    expect(writes).toEqual([{ rowId: "row-1", row: { status: "ready", text: "run the tests" } }]);
+  });
+
+  test("drops a prediction that only repeats the agent's reply", async () => {
+    const { coordinator, logs } = coordinatorReplying("Want me to run the tests");
+    const { write, writes } = recorder();
+    await coordinator.turnEnded(turnEnded(), write, live());
+    expect(writes).toEqual([]);
+    expect(logs).toEqual([
+      'No suggestion for agent agent-1: haiku, 42 ms replied "Want me to run the tests"',
+    ]);
+  });
+
   test("records the shown suggestion next to the message sent after it", async () => {
     const outcomes: unknown[] = [];
     const coordinator = createSuggestionCoordinator({
@@ -301,6 +347,52 @@ describe("suggestion coordinator", () => {
         accepted: true,
       }),
     ]);
+  });
+
+  test("keeps what the suggestion was predicted from, for replaying it later", async () => {
+    const outcomes: SuggestionOutcome[] = [];
+    const runs: GenerationRun[] = [];
+    const coordinator = createSuggestionCoordinator({
+      settings: () => defaults,
+      generate: async () => result("run the tests"),
+      record: (outcome) => outcomes.push(outcome),
+      recordPrompt: (run) => runs.push(run),
+      createRowId: () => "row-1",
+      log: () => undefined,
+      logError: () => undefined,
+    });
+    const { write } = recorder();
+    await coordinator.turnEnded(turnEnded(), write, live());
+    expect(runs).toEqual([
+      expect.objectContaining({
+        agentId: "agent-1",
+        prompt: expect.stringContaining("Want me to run the tests?"),
+      }),
+    ]);
+    const next = [...conversation, { type: "user_message", text: "run the tests" } as TimelineItem];
+    await coordinator.turnEnded(turnEnded({ turnId: "turn-3" }, next), write, live());
+    expect(outcomes[0]).toMatchObject({
+      openedBy: "and the other one",
+      closing: "Done. Want me to run the tests?",
+      at: runs[0]?.at,
+    });
+  });
+
+  test("records nothing when the agent kept working without a new message", async () => {
+    const outcomes: unknown[] = [];
+    const coordinator = createSuggestionCoordinator({
+      settings: () => defaults,
+      generate: async () => result("run the tests"),
+      record: (outcome) => outcomes.push(outcome),
+      createRowId: () => "row-1",
+      log: () => undefined,
+      logError: () => undefined,
+    });
+    const { write } = recorder();
+    await coordinator.turnEnded(turnEnded(), write, live());
+    // The same conversation again: the turn that ended was not opened by a new message.
+    await coordinator.turnEnded(turnEnded({ turnId: "turn-3" }), write, live());
+    expect(outcomes).toEqual([]);
   });
 
   test("logs which model answered and why earlier ones did not", async () => {

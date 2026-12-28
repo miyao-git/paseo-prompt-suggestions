@@ -50,8 +50,47 @@ describe("normalizeSuggestion", () => {
     ["single unknown word", "tests"],
     ["too many words", Array.from({ length: 31 }, (_, i) => `w${i}`).join(" ")],
     ["too long", "run ".repeat(20) + "x".repeat(130)],
+    ["a bare consent", "好的"],
+    ["a consent with nothing to agree to", "好的，继续"],
+    ["an English consent", "OK."],
   ])("rejects %s", (_, raw) => {
     expect(normalizeSuggestion(raw)).toBeNull();
+  });
+
+  test("keeps a consent that names the action", () => {
+    expect(normalizeSuggestion("好的，那提交一下吧")).toBe("好的，那提交一下吧");
+    expect(normalizeSuggestion("好的，那继续跑测试")).toBe("好的，那继续跑测试");
+  });
+});
+
+describe("normalizeSuggestion against the agent's last reply", () => {
+  const reply = "郑工，这个后台任务是我发起的全量搜索，已经停了。另外缓存命中率是 78%。";
+
+  test("rejects a prediction that copies a sentence of the reply", () => {
+    expect(
+      normalizeSuggestion("这个后台任务是我发起的全量搜索，已经停了", { lastAssistantText: reply }),
+    ).toBeNull();
+    expect(normalizeSuggestion("另外缓存命中率是 78%", { lastAssistantText: reply })).toBeNull();
+    expect(
+      normalizeSuggestion("Want me to run the tests", {
+        lastAssistantText: "Done. Want me to run the tests?",
+      }),
+    ).toBeNull();
+  });
+
+  test("keeps a short quote of an offer, which is how people answer", () => {
+    expect(
+      normalizeSuggestion("run the tests", { lastAssistantText: "Done. Want me to run the tests?" }),
+    ).toBe("run the tests");
+    expect(normalizeSuggestion("已经停了", { lastAssistantText: reply })).toBe("已经停了");
+  });
+
+  test("keeps a prediction that says something else", () => {
+    expect(normalizeSuggestion("那个搜索的日志在哪", { lastAssistantText: reply })).toBe("那个搜索的日志在哪");
+  });
+
+  test("works without a reply to compare with", () => {
+    expect(normalizeSuggestion("提交吧")).toBe("提交吧");
   });
 });
 

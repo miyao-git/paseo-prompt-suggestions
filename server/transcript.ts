@@ -40,6 +40,16 @@ export function lastUserMessage(timeline: readonly TimelineItem[]): string | nul
   return null;
 }
 
+/** The newest agent reply, its consecutive chunks joined; null when the agent has not spoken. */
+export function lastAssistantMessage(timeline: readonly TimelineItem[]): string | null {
+  const entries = toEntries(timeline);
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    const entry = entries[index]!;
+    if (entry.role === "Assistant") return entry.text;
+  }
+  return null;
+}
+
 /**
  * Everything the model reads besides its instructions: the workspace, the task the session
  * started with and the developer's earlier wording when the recent window lost them, then the
