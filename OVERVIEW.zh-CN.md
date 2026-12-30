@@ -27,4 +27,4 @@
 
 ## 限制
 
-网页版和桌面版的占位文字写进应用自己的输入编辑器：建议成为它的 `aria-placeholder`，输入框为空时由应用绘制；按 Tab 通过 Paseo 的 composer API 填入。这不是占位文字的插件 API，所以 Paseo 更新若改动编辑器，插件会退回卡片显示。建议保存在 daemon 的内存里，daemon 重启后就会消失。
+网页版和桌面版的占位文字写进应用自己的输入编辑器：建议成为它的 `aria-placeholder`，输入框为空时由应用绘制；按 Tab 通过 Paseo 的 composer API 填入。编辑器是从插件自己的输入框 pill 找到的，而不是占位文字的插件 API，所以 Paseo 更新若改动编辑器，插件会退回卡片显示。建议保存在 daemon 的内存里，daemon 重启后就会消失。

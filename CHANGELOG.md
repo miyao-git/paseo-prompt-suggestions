@@ -13,8 +13,10 @@
 - Paseo 0.23 is now required. The composer is a rich-text prompt editor there, not a textarea:
   the plugin writes the suggestion into the editor's `aria-placeholder`, which the app draws while
   the prompt is empty, and Tab fills the prompt through Paseo's composer API
-  (`composers({ agentId }).setPrompt`) instead of writing into the field. The plugin is built
-  against `@getpaseo/plugin` 0.23.
+  (`useComposers({ agentId }).setPrompt`) instead of writing into the field. The editor is found
+  from the plugin's own composer pill (`addComposerPillItem`), so no document-wide search and no
+  React internals are read; an editor that cannot be reached falls back to the card. The plugin is
+  built against `@getpaseo/plugin` 0.23.
 - No suggestion for a worker another agent dispatched. Paseo leaves `parentAgentId` null for
   those and marks them with the labels `dispatch=worker` and `paseo.parent-agent-id`, which the
   plugin now reads; before, most generations ran for turns no person would answer.

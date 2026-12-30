@@ -1,5 +1,8 @@
 {
   "settingsScreen": "Settings",
+  "placeholder": {
+    "title": "Prompt suggestion"
+  },
   "card": {
     "send": "Send",
     "sending": "Sending…",

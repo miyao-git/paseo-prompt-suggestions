@@ -1,10 +1,10 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { watchAgentActivity } from "./client/agent-activity";
 import { label } from "./client/i18n";
+import { createSuggestionPlaceholder } from "./client/placeholder";
 import { SuggestionSettingsScreen } from "./client/settings-screen";
 import { createSuggestionRow } from "./client/suggestion-row";
 import { createSuggestionStore } from "./client/suggestion-store";
-import { startComposerBridge } from "./client/web";
 import {
   SUGGESTION_ROW_KIND,
   SUGGESTION_ROW_VERSION,
@@ -26,20 +26,18 @@ export default function contribute(client: PluginClientContext) {
     icon: "Sparkles",
     Component: SuggestionSettingsScreen,
   });
-  const stopBridge = startComposerBridge(store, (agentId, text) => {
-    const [composer] = client.composers({ agentId });
-    if (!composer) return false;
-    composer.setPrompt(text);
-    void composer
-      .focus({ selection: { start: text.length, end: text.length } })
-      .catch((error: unknown) => {
-        console.error("[prompt-suggestions] Could not focus the composer", error);
-      });
-    return true;
+  const SuggestionPlaceholder = createSuggestionPlaceholder(store);
+  // One instance per agent tab, so each anchors in its own composer.
+  const removePlaceholder = client.addComposerPillItem({
+    id: "suggestion-placeholder",
+    title: label("placeholder.title"),
+    Component: (props) => (
+      <SuggestionPlaceholder key={`${props.host.id}/${props.agentId}`} {...props} />
+    ),
   });
   const stopWatching = watchAgentActivity(client, store);
   return () => {
-    stopBridge();
+    removePlaceholder();
     stopWatching();
   };
 }

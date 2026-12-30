@@ -1,5 +1,8 @@
 {
   "settingsScreen": "设置",
+  "placeholder": {
+    "title": "提示词建议"
+  },
   "card": {
     "send": "发送",
     "sending": "发送中…",

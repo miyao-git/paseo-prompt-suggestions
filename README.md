@@ -96,9 +96,9 @@ Records written before the plugin kept the agent's closing reply are counted for
 
 The web and desktop placeholder is written into the app's own prompt editor: the suggestion
 becomes its `aria-placeholder`, which the app draws while the prompt is empty, and Tab fills the
-prompt through Paseo's composer API. That is not a plugin API for placeholders, so a Paseo update
-that changes the editor falls back to the card. Suggestions are kept in the daemon's memory and are
-gone after a daemon restart.
+prompt through Paseo's composer API. The editor is found from the plugin's own composer pill, not
+from a plugin API for placeholders, so a Paseo update that changes the editor falls back to the
+card. Suggestions are kept in the daemon's memory and are gone after a daemon restart.
 
 ## Changes and license
 
