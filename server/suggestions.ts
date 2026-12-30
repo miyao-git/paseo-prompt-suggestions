@@ -1,4 +1,4 @@
-import type { PluginLifecycleEvents } from "@getpaseo/plugin/server";
+import type { PluginHookEvents } from "@getpaseo/plugin/server";
 import type { SuggestionSettings } from "../shared/settings";
 import type { SuggestionRow } from "../shared/suggestion-row";
 import { normalizeSuggestion } from "./filter";
@@ -26,10 +26,7 @@ export interface RecentTimeline {
  * A completed turn, with its conversation read on demand. The hook's own `timeline` field is
  * always empty since Paseo 0.13, so history comes from the daemon's timeline instead.
  */
-export type TurnEndedEvent = Pick<
-  PluginLifecycleEvents["agent.turn_ended"],
-  "agent" | "turnId" | "outcome"
-> & {
+export type TurnEndedEvent = PluginHookEvents["agent.turn.after"] & {
   readTimeline(): Promise<RecentTimeline>;
   /**
    * The agent's labels, or null when they cannot be read. Absent when the host cannot read

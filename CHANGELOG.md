@@ -17,6 +17,9 @@
   from the plugin's own composer pill (`addComposerPillItem`), so no document-wide search and no
   React internals are read; an editor that cannot be reached falls back to the card. The plugin is
   built against `@getpaseo/plugin` 0.23.
+- The server registers `agent.turn.after`, `agent.turn.before`, `agent.close.after` and
+  `agent.archive.after` with `addHook`. The `on("agent.turn_ended")` names it used are deprecated
+  and are removed after 2027-04-30.
 - No suggestion for a worker another agent dispatched. Paseo leaves `parentAgentId` null for
   those and marks them with the labels `dispatch=worker` and `paseo.parent-agent-id`, which the
   plugin now reads; before, most generations ran for turns no person would answer.

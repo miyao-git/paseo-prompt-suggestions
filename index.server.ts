@@ -165,8 +165,8 @@ export default function contribute(server: PluginServerContext) {
   });
 
   const removers = [
-    server.on("agent.turn_ended", ({ agent, turnId, outcome }, context) =>
-      coordinator.turnEnded(
+    server.addHook("agent.turn.after", async ({ agent, turnId, outcome }, context) => {
+      await coordinator.turnEnded(
         {
           agent,
           turnId,
@@ -176,17 +176,17 @@ export default function contribute(server: PluginServerContext) {
         },
         rowWriter(agent.id, context),
         context.signal,
-      ),
-    ),
-    server.on("agent.turn_started", (event, context) =>
-      coordinator.invalidate(event.agent.id, rowWriter(event.agent.id, context)),
-    ),
-    server.on("agent.closed", (event, context) =>
-      coordinator.invalidate(event.agent.id, rowWriter(event.agent.id, context)),
-    ),
-    server.on("agent.archived", (event, context) =>
-      coordinator.invalidate(event.agent.id, rowWriter(event.agent.id, context)),
-    ),
+      );
+    }),
+    server.addHook("agent.turn.before", async (event, context) => {
+      await coordinator.invalidate(event.agent.id, rowWriter(event.agent.id, context));
+    }),
+    server.addHook("agent.close.after", async (event, context) => {
+      await coordinator.invalidate(event.agent.id, rowWriter(event.agent.id, context));
+    }),
+    server.addHook("agent.archive.after", async (event, context) => {
+      await coordinator.invalidate(event.agent.id, rowWriter(event.agent.id, context));
+    }),
   ];
 
   return () => {
