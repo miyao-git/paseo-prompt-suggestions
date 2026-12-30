@@ -10,6 +10,11 @@
 - README and the OVERVIEW pages describe this fork: installing from git, the gateway settings,
   when a turn gets no suggestion, and what is recorded. The LICENSE no longer credits
   `server/generate.ts` to PromptKit, which no longer holds the `claude -p` flag set.
+- Paseo 0.23 is now required. The composer is a rich-text prompt editor there, not a textarea:
+  the plugin writes the suggestion into the editor's `aria-placeholder`, which the app draws while
+  the prompt is empty, and Tab fills the prompt through Paseo's composer API
+  (`composers({ agentId }).setPrompt`) instead of writing into the field. The plugin is built
+  against `@getpaseo/plugin` 0.23.
 - No suggestion for a worker another agent dispatched. Paseo leaves `parentAgentId` null for
   those and marks them with the labels `dispatch=worker` and `paseo.parent-agent-id`, which the
   plugin now reads; before, most generations ran for turns no person would answer.

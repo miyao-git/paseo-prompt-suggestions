@@ -6,7 +6,7 @@ On web and desktop the suggestion is the greyed-out placeholder of the agent's m
 
 ## Setup
 
-Requires Paseo 0.22 or later and an OpenAI-compatible gateway the daemon host can reach. The plugin's text follows the app's language, English or Simplified Chinese.
+Requires Paseo 0.23 or later and an OpenAI-compatible gateway the daemon host can reach. The plugin's text follows the app's language, English or Simplified Chinese.
 
 ## Settings
 
@@ -27,4 +27,4 @@ Shown suggestions and the prompts they ran on are recorded on the daemon host un
 
 ## Limits
 
-The web and desktop placeholder relies on how the Paseo app currently renders its message box, not on a plugin API. If a Paseo update changes that, the plugin falls back to the card. Suggestions are kept in the daemon's memory and are gone after a daemon restart.
+The web and desktop placeholder is written into the app's own prompt editor: the suggestion becomes its `aria-placeholder`, which the app draws while the prompt is empty, and Tab fills the prompt through Paseo's composer API. That is not a plugin API for placeholders, so a Paseo update that changes the editor falls back to the card. Suggestions are kept in the daemon's memory and are gone after a daemon restart.

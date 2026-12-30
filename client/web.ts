@@ -3,24 +3,37 @@ import type { SuggestionEntry, SuggestionStore } from "./suggestion-store";
 import { createTypingTracker } from "./typing";
 
 /*
- * Paseo has no plugin API for the composer, so on web and desktop this module reaches the
- * composer through the DOM, the way PromptKit (MIT, github.com/hungcuong9125/paseo-prompt-kit)
- * does. Selectors come from the app source: `dataSet={COMPOSER_INPUT_DATASET}` on the text field
- * in packages/app/src/composer/input/input.tsx. When anything here cannot be proven, it changes
- * nothing and reports the composer as unavailable, so the timeline card takes over.
+ * Paseo has no plugin API for a placeholder, so on web and desktop this module reaches the
+ * composer's prompt editor through the DOM. Since Paseo 0.23 that editor is a rich-text one, not
+ * a textarea (`packages/app/src/rich-text/engine/prompt-session.web.ts`): the editable element
+ * carries `data-prompt-editor`, its placeholder is the `aria-placeholder` attribute, and the
+ * app's stylesheet draws it while the element has `data-empty`
+ * (`packages/app/src/rich-text/engine/prompt-editor-styles.web.ts`). Writing the suggestion into
+ * `aria-placeholder` is therefore all it takes to show one, and the app itself hides it while the
+ * prompt has text and shows it again once the prompt is empty.
+ *
+ * Filling the prompt goes through Paseo's composer API, so nothing here writes into the editor.
+ * When anything cannot be proven, this module changes nothing and reports the composer as
+ * unavailable, so the timeline card takes over.
  */
 
-const COMPOSER_INPUT_SELECTOR = "textarea[data-composer-input]";
+const PROMPT_EDITOR_SELECTOR = "[data-prompt-editor]";
+const PLACEHOLDER_ATTRIBUTE = "aria-placeholder";
+/** The app sets this on the editor while its prompt is empty, which is when the placeholder shows. */
+const EMPTY_ATTRIBUTE = "data-empty";
 
 // This plugin typechecks without the DOM library. Declare only what this module uses.
-interface ComposerField {
-  value: string;
+interface PromptEditor {
   readonly isConnected: boolean;
+  readonly textContent: string | null;
   getAttribute(name: string): string | null;
   setAttribute(name: string, value: string): void;
   removeAttribute(name: string): void;
-  setSelectionRange(start: number, end: number): void;
-  dispatchEvent(event: object): boolean;
+  hasAttribute(name: string): boolean;
+}
+interface EventTargetLike {
+  matches(selector: string): boolean;
+  closest(selector: string): unknown;
 }
 interface KeyDownEvent {
   key: string;
@@ -38,7 +51,7 @@ interface InputLikeEvent {
 }
 declare const document: {
   body: object;
-  querySelectorAll(selector: string): ArrayLike<ComposerField>;
+  querySelectorAll(selector: string): ArrayLike<PromptEditor>;
   addEventListener(type: "keydown", listener: (event: KeyDownEvent) => void, capture: boolean): void;
   addEventListener(type: "input", listener: (event: InputLikeEvent) => void, capture: boolean): void;
   removeEventListener(type: "keydown", listener: (event: KeyDownEvent) => void, capture: boolean): void;
@@ -51,7 +64,6 @@ declare const MutationObserver: new (callback: () => void) => {
   ): void;
   disconnect(): void;
 };
-declare const InputEvent: new (type: "input", init: { bubbles: boolean }) => object;
 declare function requestAnimationFrame(callback: () => void): number;
 declare function cancelAnimationFrame(handle: number): void;
 
@@ -65,11 +77,19 @@ interface OwnedPlaceholder {
 /**
  * Shows each agent's suggestion as its composer placeholder and accepts it with Tab. Phone-sized
  * layouts keep the app's placeholder; the timeline card is the only place the suggestion shows.
+ *
+ * `accept` fills the agent's composer through Paseo's composer API and returns whether it could.
+ * Without it nothing can be accepted, so the bridge stays out and the card shows instead.
  */
-export function startComposerBridge(store: SuggestionStore): () => void {
-  if (!isComposerBridgeSupported) return () => {};
+export function startComposerBridge(
+  store: SuggestionStore,
+  accept?: (agentId: string, text: string) => boolean,
+): () => void {
+  if (!isComposerBridgeSupported || !accept) return () => {};
+  const fill = accept;
+  let warned = false;
 
-  const owned = new Map<ComposerField, OwnedPlaceholder>();
+  const owned = new Map<PromptEditor, OwnedPlaceholder>();
   const typing = createTypingTracker();
   let frame: number | null = null;
 
@@ -81,47 +101,51 @@ export function startComposerBridge(store: SuggestionStore): () => void {
     frame = null;
     typing.prune(store.entries());
     if (store.isCompact()) {
-      for (const field of Array.from(owned.keys())) restorePlaceholder(field);
+      for (const editor of Array.from(owned.keys())) restorePlaceholder(editor);
       return;
     }
     const reached = new Set<string>();
-    for (const field of Array.from(document.querySelectorAll(COMPOSER_INPUT_SELECTOR))) {
-      const agentId = agentIdOf(field);
+    for (const editor of Array.from(document.querySelectorAll(PROMPT_EDITOR_SELECTOR))) {
+      const agentId = agentIdOf(editor);
       const entry = agentId ? store.get(agentId) : undefined;
       if (agentId && entry) {
         // The composer reached, so the card stays away even while the suggestion is hidden.
-        if (typing.hides(agentId, entry)) restorePlaceholder(field);
-        else showPlaceholder(field, entry.text);
+        if (typing.hides(agentId, entry)) restorePlaceholder(editor);
+        else showPlaceholder(editor, entry.text);
         reached.add(agentId);
       } else {
-        restorePlaceholder(field);
+        restorePlaceholder(editor);
+        if (!agentId && !warned && store.entries().size > 0) {
+          warned = true;
+          console.warn("[prompt-suggestions] Could not tell which agent a composer belongs to");
+        }
       }
     }
-    for (const field of owned.keys()) {
-      if (!field.isConnected) owned.delete(field);
+    for (const editor of owned.keys()) {
+      if (!editor.isConnected) owned.delete(editor);
     }
     for (const agentId of store.entries().keys()) {
       store.setComposerState(agentId, reached.has(agentId) ? "shown" : "unavailable");
     }
   }
 
-  function showPlaceholder(field: ComposerField, text: string): void {
-    const current = field.getAttribute("placeholder");
+  function showPlaceholder(editor: PromptEditor, text: string): void {
+    const current = editor.getAttribute(PLACEHOLDER_ATTRIBUTE);
     if (current === text) return;
-    const ownership = owned.get(field);
+    const ownership = owned.get(editor);
     // Anything other than our own text is the app's placeholder, possibly re-rendered.
     const original = ownership && current === ownership.applied ? ownership.original : current;
-    owned.set(field, { original, applied: text });
-    field.setAttribute("placeholder", text);
+    owned.set(editor, { original, applied: text });
+    editor.setAttribute(PLACEHOLDER_ATTRIBUTE, text);
   }
 
-  function restorePlaceholder(field: ComposerField): void {
-    const ownership = owned.get(field);
+  function restorePlaceholder(editor: PromptEditor): void {
+    const ownership = owned.get(editor);
     if (!ownership) return;
-    owned.delete(field);
-    if (field.getAttribute("placeholder") !== ownership.applied) return;
-    if (ownership.original === null) field.removeAttribute("placeholder");
-    else field.setAttribute("placeholder", ownership.original);
+    owned.delete(editor);
+    if (editor.getAttribute(PLACEHOLDER_ATTRIBUTE) !== ownership.applied) return;
+    if (ownership.original === null) editor.removeAttribute(PLACEHOLDER_ATTRIBUTE);
+    else editor.setAttribute(PLACEHOLDER_ATTRIBUTE, ownership.original);
   }
 
   function onKeyDown(event: KeyDownEvent): void {
@@ -129,34 +153,35 @@ export function startComposerBridge(store: SuggestionStore): () => void {
     if (event.key !== "Tab" || hasModifier || event.isComposing) return;
     const accepted = acceptableSuggestion(event.target);
     if (!accepted) return;
+    const { agentId, entry } = accepted;
+    // Tab keeps its usual meaning when the composer cannot be filled.
+    if (!fill(agentId, entry.text)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    const { field, agentId, entry } = accepted;
-    setNativeValue(field, entry.text);
-    field.dispatchEvent(new InputEvent("input", { bubbles: true }));
-    field.setSelectionRange(entry.text.length, entry.text.length);
     store.remove(agentId);
     typing.forget(agentId);
   }
 
   function acceptableSuggestion(
     target: unknown,
-  ): { field: ComposerField; agentId: string; entry: SuggestionEntry } | null {
-    const field = asComposerField(target);
-    if (!field || field.value.length > 0 || store.isCompact()) return null;
-    const agentId = agentIdOf(field);
+  ): { agentId: string; entry: SuggestionEntry } | null {
+    const editor = editorOf(target);
+    if (!editor || !editor.hasAttribute(EMPTY_ATTRIBUTE) || store.isCompact()) return null;
+    const agentId = agentIdOf(editor);
     const entry = agentId ? store.get(agentId) : undefined;
     if (!agentId || !entry || typing.hides(agentId, entry)) return null;
-    return { field, agentId, entry };
+    return { agentId, entry };
   }
 
-  // Typing hides the suggestion; emptying the box after a stray keypress brings it back.
+  // The app hides the placeholder while the prompt has text. What was typed is remembered all the
+  // same, so that emptying the box after a stray keypress brings the suggestion back while a real
+  // draft keeps it away.
   function onInput(event: InputLikeEvent): void {
-    const field = asComposerField(event.target);
-    if (!field) return;
-    const agentId = agentIdOf(field);
+    const editor = editorOf(event.target);
+    if (!editor) return;
+    const agentId = agentIdOf(editor);
     if (!agentId) return;
-    typing.typed(agentId, store.get(agentId), field.value.length);
+    typing.typed(agentId, store.get(agentId), editor.textContent?.length ?? 0);
     schedule();
   }
 
@@ -165,7 +190,7 @@ export function startComposerBridge(store: SuggestionStore): () => void {
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ["placeholder"],
+    attributeFilter: [PLACEHOLDER_ATTRIBUTE, EMPTY_ATTRIBUTE],
   });
   const unsubscribe = store.subscribe(schedule);
   document.addEventListener("keydown", onKeyDown, true);
@@ -178,15 +203,18 @@ export function startComposerBridge(store: SuggestionStore): () => void {
     document.removeEventListener("keydown", onKeyDown, true);
     document.removeEventListener("input", onInput, true);
     if (frame !== null) cancelAnimationFrame(frame);
-    for (const field of Array.from(owned.keys())) restorePlaceholder(field);
+    for (const editor of Array.from(owned.keys())) restorePlaceholder(editor);
   };
 }
 
-function asComposerField(target: unknown): ComposerField | null {
+/** The prompt editor the event happened in: the target itself or the editor around it. */
+function editorOf(target: unknown): PromptEditor | null {
   if (typeof target !== "object" || target === null) return null;
-  const matches = (target as { matches?: unknown }).matches;
-  if (typeof matches !== "function") return null;
-  return matches.call(target, COMPOSER_INPUT_SELECTOR) === true ? (target as ComposerField) : null;
+  const node = target as Partial<EventTargetLike>;
+  if (typeof node.matches !== "function" || typeof node.closest !== "function") return null;
+  if (node.matches(PROMPT_EDITOR_SELECTOR)) return target as PromptEditor;
+  const ancestor = node.closest(PROMPT_EDITOR_SELECTOR);
+  return ancestor && typeof ancestor === "object" ? (ancestor as PromptEditor) : null;
 }
 
 interface FiberLike {
@@ -199,10 +227,10 @@ interface FiberLike {
  * The composer receives `agentId` and `workspaceId` as props, so the nearest fiber carrying both
  * names the agent. A fiber whose alternate disagrees is mid-update and proves nothing.
  */
-function agentIdOf(field: ComposerField): string | null {
-  const key = Object.keys(field).find((name) => name.startsWith("__reactFiber$"));
+function agentIdOf(editor: PromptEditor): string | null {
+  const key = Object.keys(editor).find((name) => name.startsWith("__reactFiber$"));
   if (!key) return null;
-  let node = (field as unknown as Record<string, FiberLike | null>)[key] ?? null;
+  let node = (editor as unknown as Record<string, FiberLike | null>)[key] ?? null;
   for (; node; node = node.return) {
     const props = node.memoizedProps;
     if (!props || typeof props.agentId !== "string" || !("workspaceId" in props)) continue;
@@ -211,22 +239,4 @@ function agentIdOf(field: ComposerField): string | null {
     return props.agentId;
   }
   return null;
-}
-
-/**
- * React tracks the value it last rendered, so a plain assignment is invisible to `onChange`.
- * The prototype's native setter updates the field without that tracking, and the bubbling
- * `input` event is what React listens to.
- */
-function setNativeValue(field: ComposerField, value: string): void {
-  let prototype = Object.getPrototypeOf(field) as object | null;
-  while (prototype) {
-    const setter = Object.getOwnPropertyDescriptor(prototype, "value")?.set;
-    if (setter) {
-      setter.call(field, value);
-      return;
-    }
-    prototype = Object.getPrototypeOf(prototype) as object | null;
-  }
-  field.value = value;
 }

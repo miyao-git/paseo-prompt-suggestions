@@ -26,7 +26,17 @@ export default function contribute(client: PluginClientContext) {
     icon: "Sparkles",
     Component: SuggestionSettingsScreen,
   });
-  const stopBridge = startComposerBridge(store);
+  const stopBridge = startComposerBridge(store, (agentId, text) => {
+    const [composer] = client.composers({ agentId });
+    if (!composer) return false;
+    composer.setPrompt(text);
+    void composer
+      .focus({ selection: { start: text.length, end: text.length } })
+      .catch((error: unknown) => {
+        console.error("[prompt-suggestions] Could not focus the composer", error);
+      });
+    return true;
+  });
   const stopWatching = watchAgentActivity(client, store);
   return () => {
     stopBridge();

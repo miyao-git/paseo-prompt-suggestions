@@ -48,6 +48,8 @@ function turnEnded(
       provider: "claude",
       cwd: "/repo",
       title: null,
+      background: false,
+      metadata: {},
     },
     turnId: "turn-2",
     outcome: { kind: "completed" },

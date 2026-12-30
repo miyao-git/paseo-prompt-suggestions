@@ -1,6 +1,6 @@
-import type { PluginLifecycleEvents } from "@getpaseo/plugin/server";
+import type { AgentTimelineItem } from "@getpaseo/protocol/agent-types";
 
-export type TimelineItem = PluginLifecycleEvents["agent.turn_ended"]["timeline"][number];
+export type TimelineItem = AgentTimelineItem;
 
 /**
  * About 9k tokens of mixed Chinese, English and code, 18k of pure Chinese: well inside a 200k

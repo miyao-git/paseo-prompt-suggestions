@@ -13,6 +13,6 @@
     "assets/phone-card.png"
   ],
   "requirements": {
-    "paseo": ">=0.22.0"
+    "paseo": ">=0.23.0"
   }
 }
